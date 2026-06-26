@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ProjectFlow — Project Management Tool</title>
+
+<style>
+  :root{
+    --bg:#0f172a; --panel:#1e293b; --panel-2:#273449; --border:#334155;
+    --text:#e2e8f0; --muted:#94a3b8; --primary:#6366f1; --primary-hover:#818cf8;
+    --green:#22c55e; --yellow:#eab308; --red:#ef4444; --blue:#3b82f6;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);line-height:1.5;}
+  .app{display:flex;min-height:100vh;}
+  .sidebar{width:280px;background:var(--panel);border-right:1px solid var(--border);padding:20px;display:flex;flex-direction:column;gap:14px;position:sticky;top:0;height:100vh;overflow-y:auto;}
+  .logo{font-size:22px;font-weight:700;color:var(--primary-hover);display:flex;align-items:center;gap:8px;}
+  .section-label{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-top:8px;}
+  .project-item{padding:10px 12px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;transition:background .15s;border:1px solid transparent;}
+  .project-item:hover{background:var(--panel-2);}
+  .project-item.active{background:var(--panel-2);border-color:var(--primary);}
+  .project-item .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;}
+  .project-item .count{font-size:11px;background:var(--bg);padding:2px 8px;border-radius:10px;color:var(--muted);}
+  .main{flex:1;padding:28px 36px;overflow-y:auto;}
+  .topbar{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:16px;margin-bottom:24px;}
+  .topbar h1{font-size:26px;}
+  .topbar p{color:var(--muted);margin-top:4px;}
+  .btn{background:var(--primary);color:#fff;border:none;padding:10px 16px;border-radius:8px;cursor:pointer;font-size:14px;font-weight:600;transition:background .15s;}
+  .btn:hover{background:var(--primary-hover);}
+  .btn.secondary{background:var(--panel-2);color:var(--text);border:1px solid var(--border);}
+  .btn.secondary:hover{background:var(--border);}
+  .btn.danger{background:transparent;color:var(--red);padding:4px 8px;font-size:12px;}
+  .btn.danger:hover{background:rgba(239,68,68,.1);}
+  .btn.small{padding:6px 12px;font-size:12px;}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;margin-bottom:24px;}
+  .stat-card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px;}
+  .stat-card .val{font-size:28px;font-weight:700;}
+  .stat-card .lbl{color:var(--muted);font-size:13px;margin-top:4px;}
+  .progress-wrap{background:var(--bg);border-radius:8px;height:10px;overflow:hidden;margin-top:12px;}
+  .progress-bar{height:100%;background:linear-gradient(90deg,var(--primary),var(--primary-hover));transition:width .4s;}
+  .board{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;}
+  @media (max-width:900px){.board{grid-template-columns:1fr;}.sidebar{width:220px;}}
+  .column{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px;min-height:200px;}
+  .column.drag-over{border-color:var(--primary);background:var(--panel-2);}
+  .column h3{font-size:14px;display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;}
+  .column h3 .dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:8px;}
+  .task-card{background:var(--panel-2);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;cursor:grab;}
+  .task-card.dragging{opacity:.4;}
+  .task-card .title{font-weight:600;margin-bottom:6px;}
+  .task-card .desc{font-size:13px;color:var(--muted);margin-bottom:8px;white-space:pre-wrap;}
+  .task-meta{display:flex;justify-content:space-between;align-items:center;font-size:12px;flex-wrap:wrap;gap:6px;}
+  .badge{padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600;}
+  .badge.high{background:rgba(239,68,68,.15);color:#f87171;}
+  .badge.medium{background:rgba(234,179,8,.15);color:#facc15;}
+  .badge.low{background:rgba(34,197,94,.15);color:#4ade80;}
+  .due{color:var(--muted);}
+  .due.overdue{color:var(--red);font-weight:600;}
+  .assignee{background:var(--primary);color:#fff;width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;}
+  .task-actions{display:flex;gap:6px;margin-top:10px;}
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:100;padding:20px;}
+  .modal{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:24px;width:100%;max-width:480px;max-height:90vh;overflow-y:auto;}
+  .modal h2{margin-bottom:18px;}
+  .field{margin-bottom:14px;}
+  .field label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px;}
+  .field input,.field textarea,.field select{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;color:var(--text);font-size:14px;font-family:inherit;}
+  .field textarea{resize:vertical;min-height:70px;}
+  .field input:focus,.field textarea:focus,.field select:focus{outline:none;border-color:var(--primary);}
+  .modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:8px;}
+  .empty{text-align:center;color:var(--muted);padding:60px 20px;}
+  .empty .big{font-size:48px;margin-bottom:12px;}
+  .row{display:flex;gap:12px;}
+  .row .field{flex:1;}
+  .search{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 12px;color:var(--text);font-size:13px;}
+  #fatal{display:none;padding:40px;font-family:monospace;color:#f87171;}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="fatal"></div>
+
+<!-- Load libraries first, in order -->
+<script src="https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.23.6/babel.min.js"></script>
+
+<!-- App code stored as plain TEXT so the browser never tries to run it as JS -->
+<script type="text/jsx-source" id="app-source">
+const { useState, useEffect, useMemo } = React;
+
+const STORAGE_KEY = "projectflow_data_v1";
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+function todayPlus(days) {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+const STATUSES = [
+  { id: "todo", label: "To Do", color: "#3b82f6" },
+  { id: "inprogress", label: "In Progress", color: "#eab308" },
+  { id: "done", label: "Done", color: "#22c55e" },
+];
+
+function loadData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) { console.warn("Load failed", e); }
+  const pid = uid();
+  return {
+    projects: [{ id: pid, name: "Website Redesign", description: "Revamp the company website" }],
+    tasks: [
+      { id: uid(), projectId: pid, title: "Design homepage mockup", description: "Create Figma mockups for the new homepage.", status: "done", priority: "high", assignee: "Alex", deadline: todayPlus(-2) },
+      { id: uid(), projectId: pid, title: "Set up dev environment", description: "Configure repo, CI and staging.", status: "inprogress", priority: "medium", assignee: "Sam", deadline: todayPlus(3) },
+      { id: uid(), projectId: pid, title: "Write content for About page", description: "Draft and review copy.", status: "todo", priority: "low", assignee: "Jordan", deadline: todayPlus(7) },
+    ],
+    activeProjectId: pid,
+  };
+}
+
+function App() {
+  const [data, setData] = useState(loadData);
+  const [taskModal, setTaskModal] = useState(null);
+  const [projModal, setProjModal] = useState(null);
+  const [search, setSearch] = useState("");
+  const [dragOverCol, setDragOverCol] = useState(null);
+
+  useEffect(function () {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }
+    catch (e) { console.warn("Save failed", e); }
+  }, [data]);
+
+  const projects = data.projects;
+  const tasks = data.tasks;
+  const activeProjectId = data.activeProjectId;
+  const activeProject = projects.find(function (p) { return p.id === activeProjectId; }) || null;
+
+  const projectTasks = useMemo(function () {
+    return tasks.filter(function (t) { return t.projectId === activeProjectId; });
+  }, [tasks, activeProjectId]);
+
+  const filteredTasks = useMemo(function () {
+    const q = search.trim().toLowerCase();
+    if (!q) return projectTasks;
+    return projectTasks.filter(function (t) {
+      return t.title.toLowerCase().indexOf(q) !== -1 ||
+        (t.description || "").toLowerCase().indexOf(q) !== -1 ||
+        (t.assignee || "").toLowerCase().indexOf(q) !== -1;
+    });
+  }, [projectTasks, search]);
+
+  const stats = useMemo(function () {
+    const total = projectTasks.length;
+    const done = projectTasks.filter(function (t) { return t.status === "done"; }).length;
+    const inprogress = projectTasks.filter(function (t) { return t.status === "inprogress"; }).length;
+    const overdue = projectTasks.filter(function (t) {
+      return t.status !== "done" && t.deadline && t.deadline < todayPlus(0);
+    }).length;
+    const pct = total ? Math.round((done / total) * 100) : 0;
+    return { total: total, done: done, inprogress: inprogress, overdue: overdue, pct: pct };
+  }, [projectTasks]);
+
+  function saveProject(form) {
+    if (projModal.mode === "create") {
+      const id = uid();
+      setData(function (d) {
+        return Object.assign({}, d, { projects: d.projects.concat([Object.assign({ id: id }, form)]), activeProjectId: id });
+      });
+    } else {
+      setData(function (d) {
+        return Object.assign({}, d, { projects: d.projects.map(function (p) { return p.id === projModal.project.id ? Object.assign({}, p, form) : p; }) });
+      });
+    }
+    setProjModal(null);
+  }
+  function deleteProject(id) {
+    if (!window.confirm("Delete this project and all its tasks?")) return;
+    setData(function (d) {
+      const projects = d.projects.filter(function (p) { return p.id !== id; });
+      const tasks = d.tasks.filter(function (t) { return t.projectId !== id; });
+      const activeProjectId = d.activeProjectId === id ? (projects[0] ? projects[0].id : null) : d.activeProjectId;
+      return Object.assign({}, d, { projects: projects, tasks: tasks, activeProjectId: activeProjectId });
+    });
+  }
+
+  function saveTask(form) {
+    if (taskModal.mode === "create") {
+      const newTask = Object.assign({ id: uid(), projectId: activeProjectId }, form);
+      setData(function (d) { return Object.assign({}, d, { tasks: d.tasks.concat([newTask]) }); });
+    } else {
+      setData(function (d) {
+        return Object.assign({}, d, { tasks: d.tasks.map(function (t) { return t.id === taskModal.task.id ? Object.assign({}, t, form) : t; }) });
+      });
+    }
+    setTaskModal(null);
+  }
+  function deleteTask(id) {
+    setData(function (d) { return Object.assign({}, d, { tasks: d.tasks.filter(function (t) { return t.id !== id; }) }); });
+  }
+  function moveTask(id, status) {
+    setData(function (d) {
+      return Object.assign({}, d, { tasks: d.tasks.map(function (t) { return t.id === id ? Object.assign({}, t, { status: status }) : t; }) });
+    });
+  }
+
+  return (
+    <div className="app">
+      <aside className="sidebar">
+        <div className="logo"><span>🗂️</span> ProjectFlow</div>
+        <button className="btn" onClick={function () { setProjModal({ mode: "create" }); }}>+ New Project</button>
+        <div className="section-label">Projects ({projects.length})</div>
+        {projects.length === 0 && <div style={{color:"var(--muted)",fontSize:13}}>No projects yet.</div>}
+        {projects.map(function (p) {
+          const count = tasks.filter(function (t) { return t.projectId === p.id; }).length;
+          return (
+            <div key={p.id}
+                 className={"project-item" + (p.id === activeProjectId ? " active" : "")}
+                 onClick={function () { setData(function (d) { return Object.assign({}, d, { activeProjectId: p.id }); }); }}>
+              <span className="name">{p.name}</span>
+              <span className="count">{count}</span>
+            </div>
+          );
+        })}
+      </aside>
+
+      <main className="main">
+        {!activeProject ? (
+          <div className="empty">
+            <div className="big">📋</div>
+            <h2>No project selected</h2>
+            <p>Create a project to get started.</p>
+          </div>
+        ) : (
+          <React.Fragment>
+            <div className="topbar">
+              <div>
+                <h1>{activeProject.name}</h1>
+                <p>{activeProject.description || "No description"}</p>
+              </div>
+              <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
+                <button className="btn secondary small" onClick={function () { setProjModal({ mode: "edit", project: activeProject }); }}>Edit</button>
+                <button className="btn secondary small" onClick={function () { deleteProject(activeProject.id); }} style={{color:"var(--red)"}}>Delete</button>
+                <button className="btn" onClick={function () { setTaskModal({ mode: "create" }); }}>+ Add Task</button>
+              </div>
+            </div>
+
+            <div className="stats">
+              <div className="stat-card"><div className="val">{stats.total}</div><div className="lbl">Total Tasks</div></div>
+              <div className="stat-card"><div className="val" style={{color:"var(--yellow)"}}>{stats.inprogress}</div><div className="lbl">In Progress</div></div>
+              <div className="stat-card"><div className="val" style={{color:"var(--green)"}}>{stats.done}</div><div className="lbl">Completed</div></div>
+              <div className="stat-card"><div className="val" style={{color:"var(--red)"}}>{stats.overdue}</div><div className="lbl">Overdue</div></div>
+              <div className="stat-card" style={{minWidth:200}}>
+                <div className="val">{stats.pct}%</div><div className="lbl">Progress</div>
+                <div className="progress-wrap"><div className="progress-bar" style={{width:stats.pct+"%"}}></div></div>
+              </div>
+            </div>
+
+            <div style={{marginBottom:18}}>
+              <input className="search" placeholder="🔍 Search tasks..."
+                     value={search} onChange={function (e) { setSearch(e.target.value); }} />
+            </div>
+
+            <div className="board">
+              {STATUSES.map(function (col) {
+                const colTasks = filteredTasks.filter(function (t) { return t.status === col.id; });
+                return (
+                  <div key={col.id}
+                       className={"column" + (dragOverCol === col.id ? " drag-over" : "")}
+                       onDragOver={function (e) { e.preventDefault(); setDragOverCol(col.id); }}
+                       onDragLeave={function () { setDragOverCol(null); }}
+                       onDrop={function (e) {
+                         e.preventDefault();
+                         const id = e.dataTransfer.getData("text/plain");
+                         if (id) moveTask(id, col.id);
+                         setDragOverCol(null);
+                       }}>
+                    <h3>
+                      <span><span className="dot" style={{background:col.color}}></span>{col.label}</span>
+                      <span className="count">{colTasks.length}</span>
+                    </h3>
+                    {colTasks.length === 0 && <div style={{color:"var(--muted)",fontSize:12,padding:"10px 2px"}}>No tasks</div>}
+                    {colTasks.map(function (t) {
+                      return (
+                        <TaskCard key={t.id} task={t}
+                                  onEdit={function () { setTaskModal({ mode: "edit", task: t }); }}
+                                  onDelete={function () { deleteTask(t.id); }}
+                                  onMove={moveTask} />
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          </React.Fragment>
+        )}
+      </main>
+
+      {taskModal && (
+        <TaskModal mode={taskModal.mode} task={taskModal.task}
+                   onSave={saveTask} onClose={function () { setTaskModal(null); }} />
+      )}
+      {projModal && (
+        <ProjectModal mode={projModal.mode} project={projModal.project}
+                      onSave={saveProject} onClose={function () { setProjModal(null); }} />
+      )}
+    </div>
+  );
+}
+
+function TaskCard(props) {
+  const task = props.task;
+  const [dragging, setDragging] = useState(false);
+  const overdue = task.status !== "done" && task.deadline && task.deadline < todayPlus(0);
+  const initials = (task.assignee || "?").trim().slice(0, 2).toUpperCase();
+  return (
+    <div className={"task-card" + (dragging ? " dragging" : "")}
+         draggable
+         onDragStart={function (e) { e.dataTransfer.setData("text/plain", task.id); setDragging(true); }}
+         onDragEnd={function () { setDragging(false); }}>
+      <div className="title">{task.title}</div>
+      {task.description && <div className="desc">{task.description}</div>}
+      <div className="task-meta">
+        <span className={"badge " + task.priority}>{task.priority}</span>
+        {task.deadline && <span className={"due" + (overdue ? " overdue" : "")}>📅 {task.deadline}{overdue ? " (overdue)" : ""}</span>}
+        {task.assignee && <span className="assignee" title={task.assignee}>{initials}</span>}
+      </div>
+      <div className="task-actions">
+        <select className="btn small secondary" value={task.status}
+                onChange={function (e) { props.onMove(task.id, e.target.value); }} style={{padding:"4px 6px"}}>
+          {STATUSES.map(function (s) { return <option key={s.id} value={s.id}>{s.label}</option>; })}
+        </select>
+        <button className="btn small secondary" onClick={props.onEdit}>Edit</button>
+        <button className="btn danger" onClick={props.onDelete}>Delete</button>
+      </div>
+    </div>
+  );
+}
+
+function TaskModal(props) {
+  const task = props.task;
+  const mode = props.mode;
+  const [form, setForm] = useState({
+    title: (task && task.title) || "",
+    description: (task && task.description) || "",
+    status: (task && task.status) || "todo",
+    priority: (task && task.priority) || "medium",
+    assignee: (task && task.assignee) || "",
+    deadline: (task && task.deadline) || "",
+  });
+  function set(k, v) { setForm(function (f) { const n = Object.assign({}, f); n[k] = v; return n; }); }
+  function submit(e) {
+    e.preventDefault();
+    if (!form.title.trim()) { alert("Task title is required."); return; }
+    props.onSave(Object.assign({}, form, { title: form.title.trim() }));
+  }
+  return (
+    <div className="overlay" onMouseDown={function (e) { if (e.target === e.currentTarget) props.onClose(); }}>
+      <div className="modal">
+        <h2>{mode === "create" ? "Add Task" : "Edit Task"}</h2>
+        <form onSubmit={submit}>
+          <div className="field">
+            <label>Title *</label>
+            <input value={form.title} onChange={function (e) { set("title", e.target.value); }} autoFocus placeholder="Task title" />
+          </div>
+          <div className="field">
+            <label>Description</label>
+            <textarea value={form.description} onChange={function (e) { set("description", e.target.value); }} placeholder="Details..." />
+          </div>
+          <div className="row">
+            <div className="field">
+              <label>Status</label>
+              <select value={form.status} onChange={function (e) { set("status", e.target.value); }}>
+                {STATUSES.map(function (s) { return <option key={s.id} value={s.id}>{s.label}</option>; })}
+              </select>
+            </div>
+            <div className="field">
+              <label>Priority</label>
+              <select value={form.priority} onChange={function (e) { set("priority", e.target.value); }}>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+              </select>
+            </div>
+          </div>
+          <div className="row">
+            <div className="field">
+              <label>Assignee</label>
+              <input value={form.assignee} onChange={function (e) { set("assignee", e.target.value); }} placeholder="Name" />
+            </div>
+            <div className="field">
+              <label>Deadline</label>
+              <input type="date" value={form.deadline} onChange={function (e) { set("deadline", e.target.value); }} />
+            </div>
+          </div>
+          <div className="modal-actions">
+            <button type="button" className="btn secondary" onClick={props.onClose}>Cancel</button>
+            <button type="submit" className="btn">{mode === "create" ? "Create" : "Save"}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function ProjectModal(props) {
+  const project = props.project;
+  const mode = props.mode;
+  const [form, setForm] = useState({
+    name: (project && project.name) || "",
+    description: (project && project.description) || "",
+  });
+  function set(k, v) { setForm(function (f) { const n = Object.assign({}, f); n[k] = v; return n; }); }
+  function submit(e) {
+    e.preventDefault();
+    if (!form.name.trim()) { alert("Project name is required."); return; }
+    props.onSave({ name: form.name.trim(), description: form.description.trim() });
+  }
+  return (
+    <div className="overlay" onMouseDown={function (e) { if (e.target === e.currentTarget) props.onClose(); }}>
+      <div className="modal">
+        <h2>{mode === "create" ? "New Project" : "Edit Project"}</h2>
+        <form onSubmit={submit}>
+          <div className="field">
+            <label>Name *</label>
+            <input value={form.name} onChange={function (e) { set("name", e.target.value); }} autoFocus placeholder="Project name" />
+          </div>
+          <div className="field">
+            <label>Description</label>
+            <textarea value={form.description} onChange={function (e) { set("description", e.target.value); }} placeholder="What is this project about?" />
+          </div>
+          <div className="modal-actions">
+            <button type="button" className="btn secondary" onClick={props.onClose}>Cancel</button>
+            <button type="submit" className="btn">{mode === "create" ? "Create" : "Save"}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+
+<!-- Manually compile and run, only after everything is loaded -->
+<script>
+(function () {
+  function showError(msg) {
+    var f = document.getElementById("fatal");
+    f.style.display = "block";
+    f.textContent = "⚠️ " + msg;
+  }
+  function run() {
+    if (!window.React || !window.ReactDOM) { showError("React failed to load. Check internet / disable ad-blocker, then refresh."); return; }
+    if (!window.Babel) { showError("Babel failed to load. Check internet / disable ad-blocker, then refresh."); return; }
+    try {
+      var source = document.getElementById("app-source").textContent;
+      var compiled = Babel.transform(source, { presets: ["react"] }).code;
+      // Run the compiled plain-JS code
+      (new Function("React", "ReactDOM", compiled))(window.React, window.ReactDOM);
+    } catch (err) {
+      showError("Error while running app: " + err.message);
+      console.error(err);
+    }
+  }
+  if (document.readyState === "complete") { run(); }
+  else { window.addEventListener("load", run); }
+})();
+</script>
+<!-- Code injected by live-server -->
+<script>
+	// <![CDATA[  <-- For SVG support
+	if ('WebSocket' in window) {
+		(function () {
+			function refreshCSS() {
+				var sheets = [].slice.call(document.getElementsByTagName("link"));
+				var head = document.getElementsByTagName("head")[0];
+				for (var i = 0; i < sheets.length; ++i) {
+					var elem = sheets[i];
+					var parent = elem.parentElement || head;
+					parent.removeChild(elem);
+					var rel = elem.rel;
+					if (elem.href && typeof rel != "string" || rel.length == 0 || rel.toLowerCase() == "stylesheet") {
+						var url = elem.href.replace(/(&|\?)_cacheOverride=\d+/, '');
+						elem.href = url + (url.indexOf('?') >= 0 ? '&' : '?') + '_cacheOverride=' + (new Date().valueOf());
+					}
+					parent.appendChild(elem);
+				}
+			}
+			var protocol = window.location.protocol === 'http:' ? 'ws://' : 'wss://';
+			var address = protocol + window.location.host + window.location.pathname + '/ws';
+			var socket = new WebSocket(address);
+			socket.onmessage = function (msg) {
+				if (msg.data == 'reload') window.location.reload();
+				else if (msg.data == 'refreshcss') refreshCSS();
+			};
+			if (sessionStorage && !sessionStorage.getItem('IsThisFirstTime_Log_From_LiveServer')) {
+				console.log('Live reload enabled.');
+				sessionStorage.setItem('IsThisFirstTime_Log_From_LiveServer', true);
+			}
+		})();
+	}
+	else {
+		console.error('Upgrade your browser. This Browser is NOT supported WebSocket for Live-Reloading.');
+	}
+	// ]]>
+</script>
+</body>
+</html>
